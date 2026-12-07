@@ -8,6 +8,8 @@ import botConfig from '../../config/bot.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const MAX_COMMANDS = 100;
+// Command categories that are never loaded or registered.
+const DISABLED_CATEGORIES = new Set(['Economy', 'Birthday']);
 const COMMAND_COUNT_WARN_THRESHOLD = 90;
 
 function getSubcommandInfo(commandData) {
@@ -39,7 +41,7 @@ async function getAllFiles(directory, fileList = []) {
         const filePath = path.join(directory, file.name);
         
         if (file.isDirectory()) {
-            if (file.name === 'modules') {
+            if (file.name === 'modules' || DISABLED_CATEGORIES.has(file.name)) {
                 continue;
             }
             await getAllFiles(filePath, fileList);
