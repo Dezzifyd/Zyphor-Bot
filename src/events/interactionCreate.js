@@ -36,6 +36,9 @@ const COMMAND_ERROR_SUBTYPES = {
   greroll: 'giveaway_failed',
 };
 
+const lastSlashCommands = new Map();
+const MAX_REMEMBERED_COMMANDS = 5000;
+
 function withTraceContext(context = {}, traceContext = {}) {
   return {
     traceId: traceContext.traceId,
@@ -60,6 +63,25 @@ export default {
 
         if (interaction.isChatInputCommand()) {
           try {
+            if (interaction.commandName === 'redo') {
+              const previous = interaction.guildId
+                ? lastSlashCommands.get(`${interaction.guildId}:${interaction.user.id}`)
+                : null;
+              if (previous) {
+                interaction.commandName = previous.commandName;
+                interaction.options = previous.options;
+              }
+            } else if (interaction.guildId) {
+              const historyKey = `${interaction.guildId}:${interaction.user.id}`;
+              if (lastSlashCommands.size >= MAX_REMEMBERED_COMMANDS && !lastSlashCommands.has(historyKey)) {
+                lastSlashCommands.delete(lastSlashCommands.keys().next().value);
+              }
+              lastSlashCommands.set(historyKey, {
+                commandName: interaction.commandName,
+                options: interaction.options,
+              });
+            }
+
             logger.info(`Command executed: /${interaction.commandName} by ${interaction.user.tag}`, {
               event: 'interaction.command.received',
               traceId: interactionTraceContext.traceId,
