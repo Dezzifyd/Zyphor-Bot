@@ -44,17 +44,36 @@ export default {
   }
 };
 
-async function handlePrefixCommand(message, client) {
+const lastPrefixCommands = new Map();
+const MAX_REMEMBERED_COMMANDS = 5000;
+
+async function handlePrefixCommand(message, client, contentOverride = null) {
   try {
     const guildConfig = await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
-    const parsed = parsePrefixCommand(message.content, prefix);
+    const parsed = parsePrefixCommand(contentOverride ?? message.content, prefix);
     
     if (!parsed) {
       return; 
     }
 
     let { commandName, args } = parsed;
+    const historyKey = `${message.guild.id}:${message.author.id}`;
+
+    if (commandName.toLowerCase() === 'redo' && contentOverride === null) {
+      const previous = lastPrefixCommands.get(historyKey);
+      if (!previous) {
+        await message.channel.send({
+          embeds: [createEmbed({
+            title: 'Nothing to Redo',
+            description: 'You have not run a command since the bot last started.',
+            color: 'info',
+          })],
+        }).catch(() => {});
+        return;
+      }
+      return handlePrefixCommand(message, client, previous);
+    }
     const musicPrefixShortcut = commandName.toLowerCase();
     const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
     if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
@@ -136,6 +155,13 @@ async function handlePrefixCommand(message, client) {
       });
       await message.channel.send({ embeds: [embed] }).catch(() => {});
       return;
+    }
+
+    if (contentOverride === null) {
+      if (lastPrefixCommands.size >= MAX_REMEMBERED_COMMANDS) {
+        lastPrefixCommands.delete(lastPrefixCommands.keys().next().value);
+      }
+      lastPrefixCommands.set(historyKey, message.content);
     }
 
     logger.info(`Executing prefix command: ${prefix}${commandName} (resolved to ${resolvedCommandName}) by ${message.author.tag}`);
